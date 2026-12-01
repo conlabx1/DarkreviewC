@@ -632,9 +632,20 @@ header { border-bottom: 1px solid var(--border); padding: 0 24px; position: stic
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz7TAojgYFMlGDFomwKqo3KSU4lZ6ZkKScNr8BGOI1ucqgCpMlQQt2D2QIX_4-6pTit/exec';
 let allCompanies = [];
 let currentCompany = null;
+let currentReviews = [];
 
 // ── INIT
 window.onload = async () => {
+  document.getElementById('companyGrid').addEventListener('click', e => {
+    const card = e.target.closest('.company-card');
+    if (card) openDetail(card.dataset.id);
+  });
+  document.getElementById('reviewsPanel').addEventListener('click', e => {
+    const btn = e.target.closest('.edit-review-btn');
+    if (!btn) return;
+    const r = currentReviews[Number(btn.dataset.idx)];
+    if (r) openEditModal(r.id, r.pros||'', r.cons||'', r.summary||'', r.overall, r.salary, r.worklife, r.culture, r.management, r.growth);
+  });
   await loadCompanies();
   // URL 파라미터로 회사 자동 열기 (?company=회사명)
   const params = new URLSearchParams(location.search);
@@ -672,7 +683,7 @@ function renderCompanies(list) {
   grid.innerHTML = list.map(c => {
     const r = parseFloat(c.avgRating) || 0;
     const hasReview = (parseInt(c.reviewCount)||0) > 0;
-    return `<div class="company-card" onclick="openDetail('${c.id}')">
+    return `<div class="company-card" data-id="${esc(c.id)}">
       <div class="company-name">${esc(c.name)}</div>
       <div class="company-industry">${esc(c.industry || '업종 미지정')}</div>
       <div style="margin-bottom:12px;">
@@ -685,12 +696,12 @@ function renderCompanies(list) {
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <span style="font-size:11px;color:var(--text3);width:52px;">🎤 면접</span>
-          <span style="color:var(--text2);font-size:12px;">${(parseInt(c.interviewCount)||0) > 0 ? `${c.interviewCount}개` : '데이터 없음'}</span>
+          <span style="color:var(--text2);font-size:12px;">${(parseInt(c.interviewCount)||0) > 0 ? `${parseInt(c.interviewCount)}개` : '데이터 없음'}</span>
         </div>
       </div>
       <div class="company-meta">
-        <span>📝 회사후기 ${c.reviewCount||0}개</span>
-        <span>🎤 면접후기 ${c.interviewCount||0}개</span>
+        <span>📝 회사후기 ${parseInt(c.reviewCount)||0}개</span>
+        <span>🎤 면접후기 ${parseInt(c.interviewCount)||0}개</span>
       </div>
     </div>`;
   }).join('');
@@ -712,7 +723,7 @@ function showHome() {
 
 // ── DETAIL
 async function openDetail(companyId) {
-  currentCompany = allCompanies.find(c => c.id === companyId);
+  currentCompany = allCompanies.find(c => String(c.id) === String(companyId));
   if (!currentCompany) return;
   document.getElementById('detailName').textContent = currentCompany.name;
   document.getElementById('detailIndustry').textContent = currentCompany.industry || '업종 미지정';
@@ -731,8 +742,8 @@ async function openDetail(companyId) {
 
   try {
     const [rv, iv] = await Promise.all([
-      fetch(`${SCRIPT_URL}?action=getReviews&companyId=${companyId}`).then(r => r.json()),
-      fetch(`${SCRIPT_URL}?action=getInterviews&companyId=${companyId}`).then(r => r.json())
+      fetch(`${SCRIPT_URL}?action=getReviews&companyId=${encodeURIComponent(companyId)}`).then(r => r.json()),
+      fetch(`${SCRIPT_URL}?action=getInterviews&companyId=${encodeURIComponent(companyId)}`).then(r => r.json())
     ]);
     renderReviews(rv||[]);
     renderInterviews(iv||[]);
@@ -792,14 +803,15 @@ function shareClipboard(name) {
 
 function renderReviews(list) {
   if (!list.length) { document.getElementById('reviewsPanel').innerHTML = '<div class="empty-state"><div class="icon">📝</div><p>아직 후기가 없어요</p></div>'; return; }
-  document.getElementById('reviewsPanel').innerHTML = list.map(r => `
+  currentReviews = list;
+  document.getElementById('reviewsPanel').innerHTML = list.map((r, i) => `
     <div class="review-card">
-      ${r.warnTags ? `<div class="warn-tags">${r.warnTags.split(',').filter(Boolean).map(t=>`<span class="warn-tag ${tagClass(t)}">${tagEmoji(t)} ${t}</span>`).join('')}</div>` : ''}
+      ${r.warnTags ? `<div class="warn-tags">${r.warnTags.split(',').filter(Boolean).map(t=>`<span class="warn-tag ${tagClass(t)}">${tagEmoji(t)} ${esc(t)}</span>`).join('')}</div>` : ''}
       <div class="review-meta">
         <span class="review-rating">${stars(r.overall)} ${parseFloat(r.overall||0).toFixed(1)}</span>
-        <span class="review-status">${r.employmentStatus||'익명'}</span>
-        <span class="review-date">${r.date}</span>
-        <button onclick="openEditModal('${r.id}','${esc(r.pros||'')}','${esc(r.cons||'')}','${esc(r.summary||'')}',${r.overall||0},${r.salary||0},${r.worklife||0},${r.culture||0},${r.management||0},${r.growth||0})" style="margin-left:auto;background:transparent;border:1px solid var(--border);color:var(--text3);font-size:11px;padding:3px 10px;border-radius:6px;cursor:pointer;">✏️ 수정</button>
+        <span class="review-status">${esc(r.employmentStatus||'익명')}</span>
+        <span class="review-date">${esc(r.date)}</span>
+        <button class="edit-review-btn" data-idx="${i}" style="margin-left:auto;background:transparent;border:1px solid var(--border);color:var(--text3);font-size:11px;padding:3px 10px;border-radius:6px;cursor:pointer;">✏️ 수정</button>
       </div>
       <div class="review-scores">
         ${scoreItem('급여',r.salary)}${scoreItem('워라밸',r.worklife)}${scoreItem('문화',r.culture)}${scoreItem('경영진',r.management)}${scoreItem('성장',r.growth)}
@@ -816,12 +828,12 @@ function renderInterviews(list) {
     const rc = iv.result==='합격'?'badge-pass':iv.result==='불합격'?'badge-fail':'badge-pending';
     const dc = iv.difficulty==='쉬움'?'badge-easy':iv.difficulty==='어려움'?'badge-hard':'badge-normal';
     return `<div class="review-card">
-      ${iv.warnTags?`<div class="warn-tags">${iv.warnTags.split(',').filter(Boolean).map(t=>`<span class="warn-tag ${tagClass(t)}">${tagEmoji(t)} ${t}</span>`).join('')}</div>`:''}
+      ${iv.warnTags?`<div class="warn-tags">${iv.warnTags.split(',').filter(Boolean).map(t=>`<span class="warn-tag ${tagClass(t)}">${tagEmoji(t)} ${esc(t)}</span>`).join('')}</div>`:''}
       <div class="review-meta">
-        <span class="interview-badge ${rc}">${iv.result||'-'}</span>
-        <span class="interview-badge ${dc}">${iv.difficulty||'-'}</span>
-        <span class="review-status">${iv.method||'-'}</span>
-        <span class="review-date">${iv.date}</span>
+        <span class="interview-badge ${rc}">${esc(iv.result||'-')}</span>
+        <span class="interview-badge ${dc}">${esc(iv.difficulty||'-')}</span>
+        <span class="review-status">${esc(iv.method||'-')}</span>
+        <span class="review-date">${esc(iv.date)}</span>
       </div>
       ${iv.process?`<div class="review-section"><div class="review-section-title">면접 과정</div><p>${esc(iv.process)}</p></div>`:''}
       ${iv.questions?`<div class="review-section"><div class="review-section-title">면접 질문</div><p>${esc(iv.questions)}</p></div>`:''}
@@ -838,7 +850,7 @@ function switchTab(tab) {
 }
 
 function scoreItem(label, val) {
-  return `<div class="review-score-item"><div class="review-score-label">${label}</div><div class="review-score-val">${val||'-'}</div></div>`;
+  return `<div class="review-score-item"><div class="review-score-label">${label}</div><div class="review-score-val">${esc(val||'-')}</div></div>`;
 }
 
 // ── SUBMIT REVIEW
@@ -1019,8 +1031,8 @@ function openEditModal(id, pros, cons, summary, overall, salary, worklife, cultu
   ['overall','salary','worklife','culture','management','growth'].forEach((k,i) => {
     const val = [overall,salary,worklife,culture,management,growth][i];
     const el = document.getElementById('sc_edit_'+k);
-    el.textContent = val||0;
-    el.style.color = (val||0) > 0 ? 'var(--accent)' : 'var(--text3)';
+    el.textContent = Number(val)||0;
+    el.style.color = (Number(val)||0) > 0 ? 'var(--accent)' : 'var(--text3)';
   });
   openModal('editOverlay');
 }
@@ -1076,7 +1088,7 @@ function resetInterviewForm() {
 
 // ── HELPERS
 function stars(r) { const n=Math.round(parseFloat(r)||0); return '★'.repeat(n)+'☆'.repeat(5-n); }
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
